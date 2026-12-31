@@ -18,6 +18,7 @@ export interface Profile {
 interface AuthContextValue {
   user: User | null
   profile: Profile | null
+  profileProblem: string | null
   loading: boolean
   signIn: (email: string, password: string) => Promise<string | null>
   signOut: () => Promise<void>
@@ -28,6 +29,7 @@ const AuthContext = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [profileProblem, setProfileProblem] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
   // Следим за сессией: вошёл / вышел
@@ -48,10 +50,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.subscription.unsubscribe()
   }, [])
 
-  // Загружаем профиль текущего пользователя (роль!)
+  // Загружаем профиль текущего пользователя (роль!) и ВСЕГДА показываем причину сбоя
   useEffect(() => {
     if (!supabase || !user) {
       setProfile(null)
+      setProfileProblem(null)
       return
     }
     let cancelled = false
@@ -60,8 +63,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .select('id, full_name, phone, role')
       .eq('id', user.id)
       .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setProfile((data as Profile) ?? null)
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) {
+          setProfile(null)
+          setProfileProblem('Ошибка чтения профиля: ' + error.message)
+          return
+        }
+        if (!data) {
+          setProfile(null)
+          setProfileProblem(
+            'Вход выполнен, но строка профиля не найдена в таблице profiles',
+          )
+          return
+        }
+        setProfile(data as Profile)
+        setProfileProblem(null)
       })
     return () => {
       cancelled = true
@@ -73,11 +90,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
   ): Promise<string | null> => {
     if (!supabase) return 'Supabase не подключён'
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    })
-    return error ? humanizeAuthError(error.message) : null
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      return error ? humanizeAuthError(error.message) : null
+    } catch (exception) {
+      return (
+        'Сбой сети при входе: ' +
+        (exception instanceof Error ? exception.message : String(exception))
+      )
+    }
   }
 
   const signOut = async () => {
@@ -85,7 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, signIn, signOut }}>
+    <AuthContext.Provider
+      value={{ user, profile, profileProblem, loading, signIn, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   )
@@ -95,7 +121,7 @@ function humanizeAuthError(message: string): string {
   if (message.includes('Invalid login credentials'))
     return 'Неверный email или пароль'
   if (message.includes('Email not confirmed'))
-    return 'Email не подтверждён администратором базы'
+    return 'Email не подтверждён в настройках Supabase'
   return message
 }
 
