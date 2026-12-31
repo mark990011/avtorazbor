@@ -94,7 +94,9 @@ export async function fetchProducts(
     console.error('Ошибка загрузки товаров:', error.message)
     return []
   }
-  return (data ?? []) as Product[]
+  // unknown — промежуточное преобразование: ответ базы приходит
+  // со вложенными объектами (brand, images), TypeScript так спокойнее
+  return (data ?? []) as unknown as Product[]
 }
 
 export async function fetchProductById(id: string): Promise<Product | null> {
@@ -109,7 +111,7 @@ export async function fetchProductById(id: string): Promise<Product | null> {
     console.error('Ошибка загрузки товара:', error.message)
     return null
   }
-  return (data as Product) ?? null
+  return (data as unknown as Product) ?? null
 }
 
 // Публичная ссылка на фото из хранилища Supabase
