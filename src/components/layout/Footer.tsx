@@ -10,7 +10,7 @@ export function Footer() {
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <p className="text-sm font-bold uppercase tracking-widest">
-            {shop.name}
+            {lang === 'ru' ? shop.nameRu : shop.nameTg}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
             {t('hero.subtitle')}
@@ -47,7 +47,8 @@ export function Footer() {
       </div>
 
       <div className="border-t border-border py-4 text-center text-xs text-muted-foreground">
-        © {new Date().getFullYear()} {shop.name}. {t('footer.rights')}
+        © {new Date().getFullYear()} {lang === 'ru' ? shop.nameRu : shop.nameTg}.{' '}
+        {t('footer.rights')}
       </div>
     </footer>
   )
