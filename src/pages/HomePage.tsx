@@ -1,16 +1,42 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { MapPin, MessageCircle, Phone, Search } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Car, MapPin, MessageCircle, Phone, Search, Tags } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ProductCard } from '@/components/ui/product-card'
 import { useLanguage } from '@/i18n/LanguageContext'
 import { shop } from '@/config/shop'
+import { fetchBrands, fetchCategories, fetchProducts } from '@/lib/api'
+import type { Brand, Category, Product } from '@/lib/types'
 
 export default function HomePage() {
   const { t, lang } = useLanguage()
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
+  const [brands, setBrands] = useState<Brand[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [newProducts, setNewProducts] = useState<Product[]>([])
+  const [featuredProducts, setFeaturedProducts] = useState<Product[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([
+      fetchBrands(),
+      fetchCategories(),
+      fetchProducts({ sort: 'new' }),
+      fetchProducts({ featured: true }),
+    ]).then(([brandList, categoryList, newList, featuredList]) => {
+      if (cancelled) return
+      setBrands(brandList)
+      setCategories(categoryList)
+      setNewProducts(newList.slice(0, 4))
+      setFeaturedProducts(featuredList.slice(0, 4))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -20,6 +46,7 @@ export default function HomePage() {
 
   return (
     <div>
+      {/* Баннер с поиском */}
       <section className="relative overflow-hidden">
         <div
           aria-hidden
@@ -52,27 +79,81 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Марки из базы данных */}
       <section className="mx-auto max-w-6xl px-4 py-8">
         <SectionTitle>{t('section.brands')}</SectionTitle>
-        <EmptyState title={t('empty.data')} />
+        {brands.length === 0 ? (
+          <EmptyState title={t('empty.data')} />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {brands.map((brand) => (
+              <Link
+                key={brand.id}
+                to={`/catalog?brand=${brand.id}`}
+                className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/60"
+              >
+                <Car className="h-5 w-5 shrink-0 text-primary" />
+                <span className="truncate text-sm font-medium">
+                  {lang === 'ru' ? brand.name_ru : brand.name_tg}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
+      {/* Категории из базы данных */}
       <section className="mx-auto max-w-6xl px-4 py-8">
         <SectionTitle>{t('section.categories')}</SectionTitle>
-        <EmptyState title={t('empty.data')} />
+        {categories.length === 0 ? (
+          <EmptyState title={t('empty.data')} />
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {categories.map((category) => (
+              <Link
+                key={category.id}
+                to={`/catalog?category=${category.id}`}
+                className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary/60"
+              >
+                <Tags className="h-5 w-5 shrink-0 text-primary" />
+                <span className="truncate text-sm font-medium">
+                  {lang === 'ru' ? category.name_ru : category.name_tg}
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
+      {/* Новые и популярные товары */}
       <section className="mx-auto grid max-w-6xl gap-6 px-4 py-8 lg:grid-cols-2">
         <div>
           <SectionTitle>{t('section.new')}</SectionTitle>
-          <EmptyState title={t('empty.data')} />
+          {newProducts.length === 0 ? (
+            <EmptyState title={t('empty.data')} />
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              {newProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          )}
         </div>
         <div>
           <SectionTitle>{t('section.popular')}</SectionTitle>
-          <EmptyState title={t('empty.data')} />
+          {featuredProducts.length === 0 ? (
+            <EmptyState title={t('empty.data')} />
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              {featuredProducts.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
+      {/* Контакты */}
       <section className="mx-auto max-w-6xl px-4 py-8 pb-16">
         <SectionTitle>{t('section.contacts')}</SectionTitle>
         <div className="rounded-xl border border-border bg-card p-6 sm:p-8">
