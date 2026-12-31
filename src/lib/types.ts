@@ -52,6 +52,7 @@ export interface Product {
   description_ru: string | null
   description_tg: string | null
   status: ProductStatus
+  is_featured: boolean
   created_at: string
   brand?: Brand | null
   car_model?: CarModel | null
