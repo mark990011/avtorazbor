@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { Car, Menu, X } from 'lucide-react'
 import { useLanguage } from '@/i18n/LanguageContext'
+import { shop } from '@/config/shop'
 import { cn } from '@/lib/utils'
 import type { Lang } from '@/i18n/translations'
 
@@ -41,7 +42,7 @@ export function Header() {
             <Car className="h-5 w-5" />
           </span>
           <span className="text-sm font-bold uppercase tracking-widest sm:text-base">
-            Auto Parts
+            {lang === 'ru' ? shop.nameRu : shop.nameTg}
           </span>
         </Link>
 
