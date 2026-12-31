@@ -1,75 +1,134 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { useAuth } from '@/lib/auth'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { User } from '@supabase/supabase-js'
+import { supabase } from './supabase'
 
-export default function LoginPage() {
-  const { signIn, user, profile } = useAuth()
-  const navigate = useNavigate()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
+export interface Profile {
+  id: string
+  full_name: string | null
+  phone: string | null
+  role: 'customer' | 'admin'
+}
 
-  // Если уже вошёл — сразу уводим по роли
+interface AuthContextValue {
+  user: User | null
+  profile: Profile | null
+  profileProblem: string | null
+  loading: boolean
+  signIn: (email: string, password: string) => Promise<string | null>
+  signOut: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null)
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [profileProblem, setProfileProblem] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  // Следим за сессией: вошёл / вышел
   useEffect(() => {
-    if (user && profile) {
-      navigate(profile.role === 'admin' ? '/admin/products' : '/', {
-        replace: true,
-      })
+    if (!supabase) {
+      setLoading(false)
+      return
     }
-  }, [user, profile, navigate])
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null)
+      setLoading(false)
+    })
+    const { data: subscription } = supabase.auth.onAuthStateChange(
+      (_event, session) => {
+        setUser(session?.user ?? null)
+      },
+    )
+    return () => subscription.subscription.unsubscribe()
+  }, [])
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    setError(null)
-    setSubmitting(true)
-    const result = await signIn(email, password)
-    setSubmitting(false)
-    if (result) setError(result)
+  // Загружаем профиль текущего пользователя (роль!) и ВСЕГДА показываем причину сбоя
+  useEffect(() => {
+    if (!supabase || !user) {
+      setProfile(null)
+      setProfileProblem(null)
+      return
+    }
+    let cancelled = false
+    supabase
+      .from('profiles')
+      .select('id, full_name, phone, role')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return
+        if (error) {
+          setProfile(null)
+          setProfileProblem('Ошибка чтения профиля: ' + error.message)
+          return
+        }
+        if (!data) {
+          setProfile(null)
+          setProfileProblem(
+            'Вход выполнен, но строка профиля не найдена в таблице profiles',
+          )
+          return
+        }
+        setProfile(data as Profile)
+        setProfileProblem(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+  const signIn = async (
+    email: string,
+    password: string,
+  ): Promise<string | null> => {
+    if (!supabase) return 'Supabase не подключён'
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+      return error ? humanizeAuthError(error.message) : null
+    } catch (exception) {
+      return (
+        'Сбой сети при входе: ' +
+        (exception instanceof Error ? exception.message : String(exception))
+      )
+    }
+  }
+
+  const signOut = async () => {
+    if (supabase) await supabase.auth.signOut()
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col px-4 py-16">
-      <h1 className="text-2xl font-bold">Вход</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Для покупателей и администратора магазина
-      </p>
-
-      <form onSubmit={submit} className="mt-6 flex flex-col gap-3">
-        <Input
-          type="email"
-          required
-          autoComplete="email"
-          placeholder="Email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-        />
-        <Input
-          type="password"
-          required
-          autoComplete="current-password"
-          placeholder="Пароль"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-        {error && (
-          <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        <Button type="submit" disabled={submitting}>
-          {submitting ? 'Входим…' : 'Войти'}
-        </Button>
-      </form>
-
-      <Link
-        to="/"
-        className="mt-4 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        ← Вернуться на сайт
-      </Link>
-    </div>
+    <AuthContext.Provider
+      value={{ user, profile, profileProblem, loading, signIn, signOut }}
+    >
+      {children}
+    </AuthContext.Provider>
   )
+}
+
+function humanizeAuthError(message: string): string {
+  if (message.includes('Invalid login credentials'))
+    return 'Неверный email или пароль'
+  if (message.includes('Email not confirmed'))
+    return 'Email не подтверждён в настройках Supabase'
+  return message
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) {
+    throw new Error('useAuth можно использовать только внутри AuthProvider')
+  }
+  return ctx
 }
