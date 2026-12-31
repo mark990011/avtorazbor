@@ -1,8 +1,8 @@
 import { supabase } from './supabase'
-import type { Brand, Category, CarYear, Product } from './types'
+import type { Brand, CarModel, Category, CarYear, Product } from './types'
 
-// ВСЕ чтения базы данных идут через этот файл.
-// Если Supabase не подключён — возвращаем пустые массивы, сайт не падает.
+// ВСЕ чтения базы данных для витрины идут через этот файл.
+// Записи (CRM) — в lib/admin-api.ts.
 
 export async function fetchBrands(): Promise<Brand[]> {
   if (!supabase) return []
@@ -16,6 +16,22 @@ export async function fetchBrands(): Promise<Brand[]> {
     return []
   }
   return (data ?? []) as Brand[]
+}
+
+export async function fetchModels(brandId?: string): Promise<CarModel[]> {
+  if (!supabase) return []
+  let request = supabase
+    .from('car_models')
+    .select('id, brand_id, name_ru, name_tg, slug')
+    .eq('is_active', true)
+    .order('name_ru', { ascending: true })
+  if (brandId) request = request.eq('brand_id', brandId)
+  const { data, error } = await request
+  if (error) {
+    console.error('Ошибка загрузки моделей:', error.message)
+    return []
+  }
+  return (data ?? []) as CarModel[]
 }
 
 export async function fetchCategories(): Promise<Category[]> {
@@ -54,8 +70,8 @@ export interface CatalogFilters {
   sort?: 'new' | 'price_asc' | 'price_desc'
 }
 
-const PRODUCT_SELECT =
-  'id, article, name_ru, name_tg, brand_id, car_model_id, car_year_id, category_id, oem_number, price, condition_ru, condition_tg, description_ru, description_tg, status, created_at, brand:brands(id, name_ru, name_tg, slug), car_model:car_models(id, name_ru, name_tg, slug), car_year:car_years(id, year), category:categories(id, name_ru, name_tg, slug), images:product_images(id, storage_path, is_main, sort_order)'
+export const PRODUCT_SELECT =
+  'id, article, name_ru, name_tg, brand_id, car_model_id, car_year_id, category_id, oem_number, price, condition_ru, condition_tg, description_ru, description_tg, status, is_featured, created_at, brand:brands(id, name_ru, name_tg, slug), car_model:car_models(id, name_ru, name_tg, slug), car_year:car_years(id, year), category:categories(id, name_ru, name_tg, slug), images:product_images(id, storage_path, is_main, sort_order)'
 
 export async function fetchProducts(
   filters: CatalogFilters = {},
@@ -94,8 +110,6 @@ export async function fetchProducts(
     console.error('Ошибка загрузки товаров:', error.message)
     return []
   }
-  // unknown — промежуточное преобразование: ответ базы приходит
-  // со вложенными объектами (brand, images), TypeScript так спокойнее
   return (data ?? []) as unknown as Product[]
 }
 
