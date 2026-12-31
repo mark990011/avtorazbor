@@ -223,7 +223,7 @@ export default function ProductFormPage() {
       } else {
         const result = await createProduct(payload)
         if (!result.ok) throw new Error(result.error)
-        id = result.data?.id ?? null
+        id = result.data?.id
       }
       if (!id) throw new Error('Не удалось определить товар')
       if (pending.length > 0) {
