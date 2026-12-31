@@ -1,3 +1,4 @@
+// ФАЙЛ: LoginPage.tsx — страница входа
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
@@ -12,7 +13,6 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
-  // Если вошёл и профиль загрузился — уходим по роли
   useEffect(() => {
     if (user && profile) {
       navigate(profile.role === 'admin' ? '/admin/products' : '/', {
@@ -78,3 +78,4 @@ export default function LoginPage() {
     </div>
   )
 }
+// КОНЕЦ ФАЙЛА LoginPage.tsx
